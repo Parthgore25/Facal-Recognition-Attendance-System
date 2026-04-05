@@ -1,0 +1,11 @@
+# Ignore Python cache
+__pycache__/
+
+# Ignore PyInstaller build folders and files
+build/
+dist/
+*.spec
+
+# Ignore local database and student images
+faces/
+*.csv

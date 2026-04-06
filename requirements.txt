@@ -1,0 +1,24 @@
+# Core Face Recognition and AI
+dlib
+face_recognition
+face_recognition_models
+
+# Image Processing
+opencv-python
+numpy
+
+# Hardware / Serial Communication
+pyserial
+
+# GUI Libraries
+# Note: tkinter is built-in to Python, but customtkinter is a common external library
+customtkinter
+Pillow
+
+# Data Management
+# Used for the CSV operations and attendance logs
+pandas
+
+# Python 3.13 Compatibility Fixes
+setuptools==70.0.0
+importlib_resources

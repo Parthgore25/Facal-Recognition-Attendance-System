@@ -4,26 +4,24 @@ import numpy as np
 import os
 from datetime import datetime
 from tkinter import messagebox
-import serial # <-- NEW
-import time   # <-- NEW
+import serial 
+import time   
 
 def take_attendance(subject, all_subjects):
     if not subject:
         messagebox.showerror("Error", "Please select a subject from the dropdown first!")
         return
 
-    # --- NEW: Determine which files we are writing to ---
     filenames = []
     if subject == "All":
-        filenames.append("attendance.csv") # Master log
+        filenames.append("attendance.csv") 
         for sub in all_subjects:
-            filenames.append(f"attendance_{sub.replace(' ', '_')}.csv") # Subject logs
+            filenames.append(f"attendance_{sub.replace(' ', '_')}.csv") 
     else:
-        filenames.append(f"attendance_{subject.replace(' ', '_')}.csv") # Single subject
+        filenames.append(f"attendance_{subject.replace(' ', '_')}.csv") 
 
     today_date = datetime.now().strftime('%Y-%m-%d')
 
-    # Ensure ALL target files exist with headers
     for fname in filenames:
         if not os.path.isfile(fname):
             with open(fname, 'w') as f:
@@ -53,7 +51,6 @@ def take_attendance(subject, all_subjects):
                 encodeList.append(encodes[0])
         return encodeList
 
-    # Check the primary file to see who is already logged today
     primary_file = filenames[0]
     logged_today = set()
     with open(primary_file, 'r') as f:
@@ -63,7 +60,6 @@ def take_attendance(subject, all_subjects):
             if len(parts) >= 3 and parts[0] == today_date:
                 logged_today.add(parts[1])
 
-    # --- NEW: Write to all designated files ---
     def mark_in_csv(name):
         now = datetime.now()
         dtString = now.strftime('%H:%M:%S')
@@ -74,7 +70,21 @@ def take_attendance(subject, all_subjects):
         print(f"DEBUG: Successfully logged {name} for {subject}")
 
     encodeListKnown = findEncodings(images)
+    
+    # ================== ARDUINO CONNECTION ==================
+    try:
+        # CHANGE 'COM9' TO YOUR ARDUINO PORT IF NEEDED
+        arduino = serial.Serial('COM9', 9600, timeout=1) 
+        time.sleep(2) 
+    except Exception as e:
+        print(f"Hardware Warning: Arduino not found. Running software only. Error: {e}")
+        arduino = None
+    # ========================================================
+
     cap = cv2.VideoCapture(0)
+    
+    key_pressed = -1
+    last_blink_time = 0 # --- NEW: Timer for the blinking LED ---
 
     while True:
         success, img = cap.read()
@@ -100,20 +110,50 @@ def take_attendance(subject, all_subjects):
                 if name in logged_today:
                     display_text = f"{name} (ALREADY LOGGED)"
                     color = (0, 255, 255) 
+                    
+                    if arduino:
+                        arduino.write(b'2')
+                        time.sleep(1)
                 else:
-                    mark_in_csv(name)
-                    display_text = f"{name} (SUCCESS!)"
-                    color = (0, 255, 0) 
+                    if key_pressed == ord('a'):
+                        mark_in_csv(name)
+                        display_text = f"{name} (SUCCESS!)"
+                        color = (0, 255, 0) 
+                        
+                        if arduino:
+                            arduino.write(b'1')
+                        
+                        key_pressed = -1
+                    else:
+                        # Waiting for user to press 'a'
+                        display_text = f"{name} (Press 'a' to mark)"
+                        color = (0, 165, 255) # Orange
+                        
+                        # --- NEW: BLINKING LOGIC ---
+                        if arduino:
+                            current_time = time.time()
+                            # Only send the '4' signal every 0.5 seconds
+                            if current_time - last_blink_time > 0.5:
+                                arduino.write(b'4')
+                                last_blink_time = current_time
             else:
                 display_text = "UNKNOWN"
                 color = (0, 0, 255) 
+                
+                if arduino:
+                    arduino.write(b'0')
+                    time.sleep(0.5)
 
             cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
             cv2.putText(img, display_text, (x1, y2+25), cv2.FONT_HERSHEY_COMPLEX, 0.7, (255, 255, 255), 2)
 
         cv2.imshow(f'Tracking: {subject} - Press "q" to stop', img)
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        
+        key_pressed = cv2.waitKey(1) & 0xFF
+        if key_pressed == ord('q'):
             break
 
     cap.release()
     cv2.destroyAllWindows()
+    if arduino:
+        arduino.close()

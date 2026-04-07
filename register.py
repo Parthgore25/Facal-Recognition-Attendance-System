@@ -2,6 +2,8 @@ import cv2
 import os
 import tkinter as tk
 from tkinter import messagebox, simpledialog
+import serial
+import time
 
 def register_student(parent_window):
     """
@@ -37,6 +39,22 @@ def register_student(parent_window):
                 
                 # Save the image
                 cv2.imwrite(img_path, frame)
+                
+                # ================== ARDUINO JINGLE TRIGGER ==================
+                try:
+                    # Connect to the Arduino (make sure it says COM9)
+                    arduino = serial.Serial('COM9', 9600, timeout=1)
+                    time.sleep(2) # Give it a second to wake up
+                    
+                    # Send the '3' signal to trigger the 4-note jingle
+                    arduino.write(b'3')
+                    time.sleep(1) # Wait for the jingle to finish playing
+                    
+                    arduino.close() # Cleanly close the connection
+                except Exception as e:
+                    print(f"Hardware skipped for registration: {e}")
+                # ============================================================
+                
                 messagebox.showinfo("Success", f"Student '{name.upper()}' registered successfully!")
                 break
         
